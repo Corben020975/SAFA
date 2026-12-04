@@ -63,6 +63,27 @@ class ItemActions {
       );
   }
 
+  /// Sort un élément des Archives.
+  static Future<void> unarchive(BuildContext context, Item item) async {
+    final s = AppScope.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final updated = await s.db.setStatus(item.id, ItemStatus.todo);
+    if (updated != null) await s.notifications.schedule(updated);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('Sorti des Archives'),
+          persist: false,
+          duration: kUndoDuration,
+          action: SnackBarAction(
+            label: 'Annuler',
+            onPressed: () => s.db.setStatus(item.id, ItemStatus.archived),
+          ),
+        ),
+      );
+  }
+
   static Future<void> archive(BuildContext context, Item item) async {
     final s = AppScope.of(context);
     final messenger = ScaffoldMessenger.of(context);
@@ -164,7 +185,7 @@ String itemMeta(Item item) => [item.kind.label, ?item.context].join(' · ');
 String? itemWhen(Item item, DateTime now) {
   final at = item.remindAt;
   if (at == null) return null;
-  final overdue = item.status != ItemStatus.done && at.isBefore(now);
+  final overdue = item.status.isOpen && at.isBefore(now);
   final label = overdue
       ? 'En retard · ${formatReminder(at, now: now)}'
       : formatReminder(at, now: now);

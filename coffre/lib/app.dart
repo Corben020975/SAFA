@@ -52,6 +52,7 @@ class _CoffreAppState extends State<CoffreApp> {
       widget.router.handleColdStart();
       _importFromNotion();
       _triageMails();
+      _tidy();
     });
   }
 
@@ -64,8 +65,29 @@ class _CoffreAppState extends State<CoffreApp> {
       SnackBar(
         content: Text(
           n == 1
-              ? '1 nouvelle tâche depuis Notion (Inbox)'
-              : '$n nouvelles tâches depuis Notion (Inbox)',
+              ? '1 nouvelle tâche depuis Notion (Pro)'
+              : '$n nouvelles tâches depuis Notion (Pro)',
+        ),
+      ),
+    );
+  }
+
+  /// Rangement : Inbox débarrassée des imports (une fois), puis archivage de
+  /// ce qui dort depuis 30 jours sans rappel.
+  Future<void> _tidy() async {
+    final s = widget.services;
+    if (!s.settings.inboxCleaned) {
+      await s.db.clearImportedFromInbox();
+      await s.settings.setInboxCleaned();
+    }
+    final n = await s.db.archiveStale();
+    if (n == 0) return;
+    _messenger.currentState?.showSnackBar(
+      SnackBar(
+        content: Text(
+          n == 1
+              ? '1 élément inactif depuis 30 jours rangé dans Archives'
+              : '$n éléments inactifs depuis 30 jours rangés dans Archives',
         ),
       ),
     );

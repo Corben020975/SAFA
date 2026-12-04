@@ -13,10 +13,16 @@ enum ItemKind {
 enum ItemStatus {
   todo('À faire'),
   doing('En cours'),
-  done('Fait');
+  done('Fait'),
+
+  /// Rangé : sorti de la vue, toujours retrouvable (Archives, recherche).
+  archived('Archivé');
 
   const ItemStatus(this.label);
   final String label;
+
+  /// À faire ou en cours : ni fait ni archivé.
+  bool get isOpen => this == todo || this == doing;
 }
 
 /// Stockée en entier (index) pour pouvoir trier par priorité en SQL.
@@ -35,12 +41,15 @@ enum ItemPriority {
 const kContexts = ['Travail', 'Santé', 'Admin', 'Perso', 'Déplacement'];
 
 enum InboxFilter {
+  /// Tout ce qui est ouvert, du plus récent au plus ancien, groupé par jour.
+  recent('Récent'),
   inbox('Inbox'),
   tasks('Tâches'),
   ideas('Idées'),
   notes('Notes'),
   reminders('Avec rappel'),
-  done('Fait');
+  done('Fait'),
+  archived('Archives');
 
   const InboxFilter(this.label);
   final String label;

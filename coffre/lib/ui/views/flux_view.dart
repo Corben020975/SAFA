@@ -6,6 +6,7 @@ import '../../data/database.dart';
 import '../../data/enums.dart';
 import '../item_actions.dart';
 import '../theme.dart';
+import '../widgets/cleanup_sheet.dart';
 import '../widgets/item_tile.dart';
 
 /// Tout le contenu : Inbox, filtres, recherche, tri, gestes de balayage.
@@ -21,7 +22,7 @@ class _FluxViewState extends State<FluxView> {
   late final Stream<Map<InboxFilter, int>> _counts = _s.db.watchCounts();
   late Stream<List<Item>> _items;
 
-  InboxFilter _filter = InboxFilter.inbox;
+  InboxFilter _filter = InboxFilter.recent;
   String _query = '';
   final _search = TextEditingController();
   bool _started = false;
@@ -49,7 +50,11 @@ class _FluxViewState extends State<FluxView> {
 
   Stream<List<Item>> _buildStream() => _searching
       ? _s.db.watchSearch(_query)
-      : _s.db.watchList(_filter, _s.settings.sort);
+      : _s.db.watchList(
+          _filter,
+          // « Récent » reste toujours du plus récent au plus ancien.
+          _filter == InboxFilter.recent ? SortMode.recent : _s.settings.sort,
+        );
 
   void _rebuild() => setState(() {
     _hidden.clear();
@@ -147,6 +152,7 @@ class _FluxViewState extends State<FluxView> {
           ),
         ),
         if (!_searching) SliverToBoxAdapter(child: _filterBar()),
+        if (!_searching) SliverToBoxAdapter(child: _cleanupBanner()),
         ListenableBuilder(
           listenable: _s.settings,
           builder: (context, _) => StreamBuilder<List<Item>>(
@@ -174,13 +180,30 @@ class _FluxViewState extends State<FluxView> {
                   ),
                 );
               }
+              // « Récent » : groupé par jour d'ajout.
+              final rows = <Object>[];
+              String? lastGroup;
+              for (final item in items) {
+                if (_filter == InboxFilter.recent && !_searching) {
+                  final group = dayGroup(item.createdAt, DateTime.now());
+                  if (group != lastGroup) rows.add(group);
+                  lastGroup = group;
+                }
+                rows.add(item);
+              }
               return SliverPadding(
                 padding: const EdgeInsets.only(top: 6),
                 sliver: SliverList.separated(
-                  itemCount: items.length,
-                  separatorBuilder: (_, _) =>
-                      Divider(indent: 60, endIndent: 18, color: p.line),
-                  itemBuilder: (context, index) => _row(items[index]),
+                  itemCount: rows.length,
+                  separatorBuilder: (_, index) =>
+                      rows[index] is String || rows[index + 1] is String
+                      ? const SizedBox.shrink()
+                      : Divider(indent: 60, endIndent: 18, color: p.line),
+                  itemBuilder: (context, index) => switch (rows[index]) {
+                    final String group => _groupHeader(group),
+                    final Item item => _row(item),
+                    _ => const SizedBox.shrink(),
+                  },
                 ),
               );
             },
@@ -200,7 +223,7 @@ class _FluxViewState extends State<FluxView> {
     if (_searching) return tile;
     final scheme = Theme.of(context).colorScheme;
     final canArchive = _filter == InboxFilter.inbox;
-    final done = item.status == ItemStatus.done;
+    final done = !item.status.isOpen; // fait ou archivé : on réactive
     return Dismissible(
       key: ValueKey('item-${item.id}'),
       direction: canArchive
@@ -225,7 +248,9 @@ class _FluxViewState extends State<FluxView> {
       onDismissed: (direction) {
         setState(() => _hidden.add(item.id));
         if (direction == DismissDirection.startToEnd) {
-          ItemActions.toggleDone(context, item);
+          item.status == ItemStatus.archived
+              ? ItemActions.unarchive(context, item)
+              : ItemActions.toggleDone(context, item);
         } else {
           ItemActions.archive(context, item);
         }
@@ -262,6 +287,61 @@ class _FluxViewState extends State<FluxView> {
     );
   }
 
+  Widget _groupHeader(String label) => Padding(
+    padding: const EdgeInsets.fromLTRB(22, 14, 22, 4),
+    child: Text(
+      label,
+      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+        color: Palette.of(context).sage,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
+
+  /// Retards de plus de 7 jours : un bandeau propose le grand ménage.
+  Widget _cleanupBanner() => StreamBuilder<List<Item>>(
+    stream: _s.db.watchOpen(),
+    builder: (context, snapshot) {
+      final stale = staleItems(snapshot.data ?? const [], DateTime.now());
+      if (stale.isEmpty) return const SizedBox.shrink();
+      final p = Palette.of(context);
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+        child: Material(
+          color: p.coral.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => showCleanup(context, stale),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+              child: Row(
+                children: [
+                  Icon(Icons.cleaning_services_outlined, color: p.coral),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      stale.length == 1
+                          ? '1 élément en retard depuis plus de 7 jours'
+                          : '${stale.length} éléments en retard depuis plus de 7 jours',
+                    ),
+                  ),
+                  Text(
+                    'Grand ménage',
+                    style: TextStyle(
+                      color: p.coral,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
   Widget _filterBar() {
     return StreamBuilder<Map<InboxFilter, int>>(
       stream: _counts,
@@ -277,7 +357,9 @@ class _FluxViewState extends State<FluxView> {
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
                     label: Text(
-                      (counts[f] ?? 0) > 0 && f != InboxFilter.done
+                      (counts[f] ?? 0) > 0 &&
+                              f != InboxFilter.done &&
+                              f != InboxFilter.archived
                           ? '${f.label} · ${counts[f]}'
                           : f.label,
                     ),
@@ -312,6 +394,11 @@ class _EmptyState extends StatelessWidget {
     final (icon, text) = searching
         ? (Icons.search_off, 'Aucun résultat$scope.')
         : switch (filter) {
+            InboxFilter.recent => (Icons.spa_outlined, 'Rien d\'ouvert$scope.'),
+            InboxFilter.archived => (
+              Icons.inventory_2_outlined,
+              'Aucune archive$scope.',
+            ),
             InboxFilter.inbox => (Icons.inbox_outlined, 'Inbox vide$scope.'),
             InboxFilter.reminders => (
               Icons.alarm_off,

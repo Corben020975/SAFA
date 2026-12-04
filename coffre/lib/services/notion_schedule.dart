@@ -9,7 +9,6 @@ import 'package:intl/intl.dart';
 import '../data/app_settings.dart';
 import '../data/database.dart';
 import '../data/db_opener.dart';
-import '../data/enums.dart';
 import 'ai/ai_assistant.dart';
 import 'ai/claude_client.dart';
 import 'ai/gemini_client.dart';
@@ -126,9 +125,7 @@ Future<void> notionSyncCallback() async {
 
     String? brief;
     if (settings.aiDigest && settings.consentFor(settings.aiProvider)) {
-      final open = (await db.allItems())
-          .where((i) => i.status != ItemStatus.done)
-          .toList();
+      final open = (await db.allItems()).where((i) => i.status.isOpen).toList();
       try {
         if (open.isNotEmpty) brief = await ai.digest(open, DateTime.now());
       } catch (_) {
@@ -149,9 +146,7 @@ Future<void> notionSyncCallback() async {
 
     // 7 h 30 : « Tes 3 priorités », choisies pour la journée.
     if (morning && settings.morningFocus) {
-      final open = (await db.allItems())
-          .where((i) => i.status != ItemStatus.done)
-          .toList();
+      final open = (await db.allItems()).where((i) => i.status.isOpen).toList();
       final sides = DayFocus.order(now);
       final focusBy = {
         for (final side in sides)

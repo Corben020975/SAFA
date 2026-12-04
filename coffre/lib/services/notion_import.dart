@@ -69,6 +69,7 @@ Future<NotionImportResult> importNotionTasks(
         // vers Travail / Admin… ; le réglage reste un repli.
         context: mapNotionTagsToContext(task.tags) ?? context,
         notionUrl: task.url,
+        inbox: false, // déjà triée dans Notion
       ),
     );
     known.add(task.url);

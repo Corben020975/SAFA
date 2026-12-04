@@ -505,7 +505,7 @@ class _NotionSettingsSectionState extends State<NotionSettingsSection> {
       if (mounted) {
         _snack(
           context,
-          '${n == 0 ? 'Aucune nouvelle tâche' : '${plural(n, 'tâche')} importée${n > 1 ? 's' : ''} dans l\'Inbox'}'
+          '${n == 0 ? 'Aucune nouvelle tâche' : '${plural(n, 'tâche')} importée${n > 1 ? 's' : ''} (Pro)'}'
           '${details.isEmpty ? '' : ' · ${details.join(' · ')}'}',
         );
       }
@@ -561,7 +561,7 @@ class _NotionSettingsSectionState extends State<NotionSettingsSection> {
               secondary: const Icon(Icons.sync),
               title: const Text('Importer à chaque ouverture'),
               subtitle: const Text(
-                'Les nouvelles tâches arrivent dans l\'Inbox',
+                'Les nouvelles tâches arrivent dans Coffre, côté Pro',
               ),
               value: settings.notionAutoImport,
               onChanged: ready && source != null

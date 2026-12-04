@@ -267,7 +267,14 @@ class ReminderParser {
       }
     }
     time ??= ReminderDefaults.morning;
-    final when = DateTime(day.year, day.month, day.day, time.$1, time.$2);
+    var when = DateTime(day.year, day.month, day.day, time.$1, time.$2);
+    if (!when.isAfter(now) && word.contains('fin de')) {
+      // « Fin de semaine » dit un vendredi après le matin : ce soir, sinon
+      // vendredi prochain.
+      final (eh, em) = ReminderDefaults.evening;
+      final evening = DateTime(day.year, day.month, day.day, eh, em);
+      when = evening.isAfter(now) ? evening : when.add(const Duration(days: 7));
+    }
     if (!when.isAfter(now)) return null;
     return ParsedReminder(when, m.start, end);
   }

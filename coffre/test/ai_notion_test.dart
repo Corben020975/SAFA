@@ -515,7 +515,7 @@ void main() {
       expect(item.content, 'Appeler Mme Dupont');
       expect(item.status, ItemStatus.doing);
       expect(item.tags, ['notion']);
-      expect(item.inbox, isTrue);
+      expect(item.inbox, isFalse); // déjà triée dans Notion
       expect(
         item.remindAt!.isAtSameMomentAs(DateTime.utc(2026, 10, 2, 8)),
         isTrue,
@@ -658,7 +658,7 @@ void main() {
         expect(dg.priority, ItemPriority.normal);
         expect(dg.tags, ['notion', 'réunion']);
         expect(dg.context, 'Travail');
-        expect(dg.inbox, isTrue);
+        expect(dg.inbox, isFalse);
         expect(dg.remindAt, DateTime(2026, 10, 6, 9));
         final suite = first.added.firstWhere(
           (i) => i.content.startsWith('Suite'),

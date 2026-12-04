@@ -45,11 +45,7 @@ class DayFocus {
     }
 
     final tasks =
-        open
-            .where(
-              (i) => i.kind == ItemKind.task && i.status != ItemStatus.done,
-            )
-            .toList()
+        open.where((i) => i.kind == ItemKind.task && i.status.isOpen).toList()
           ..sort((a, b) {
             final g = group(a).compareTo(group(b));
             if (g != 0) return g;

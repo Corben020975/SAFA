@@ -74,6 +74,9 @@ class AppSettings extends ChangeNotifier {
   String? gmailAddress;
   bool mailTriage = false;
 
+  /// Imports Notion/Gmail déjà sortis de l'Inbox (nettoyage unique, v1.14).
+  bool inboxCleaned = false;
+
   /// Dernier mail déjà trié (UID IMAP) et validité de ces UID.
   int? mailLastUid;
   int? mailUidValidity;
@@ -141,6 +144,7 @@ class AppSettings extends ChangeNotifier {
     final gmail = p['gmailAddress'];
     gmailAddress = (gmail ?? '').isEmpty ? null : gmail;
     mailTriage = p['mailTriage'] == 'true';
+    inboxCleaned = p['inboxCleaned'] == 'true';
     mailLastUid = int.tryParse(p['mailLastUid'] ?? '');
     mailUidValidity = int.tryParse(p['mailUidValidity'] ?? '');
     _applyDefaults();
@@ -246,6 +250,11 @@ class AppSettings extends ChangeNotifier {
       'gmailAddress',
       clean ?? '',
     );
+  }
+
+  Future<void> setInboxCleaned() async {
+    inboxCleaned = true;
+    await _db.setPref('inboxCleaned', 'true');
   }
 
   Future<void> setMailTriage(bool value) =>

@@ -91,7 +91,7 @@ class NotificationService {
   Future<ScheduleOutcome> schedule(Item item) async {
     final at = item.remindAt;
     final now = DateTime.now();
-    if (at == null || item.status == ItemStatus.done || !at.isAfter(now)) {
+    if (at == null || !item.status.isOpen || !at.isAfter(now)) {
       await cancel(item.id);
       return ScheduleOutcome.none;
     }

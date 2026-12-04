@@ -4,7 +4,7 @@ App Android personnelle, privée, hors-ligne par défaut : idées, tâches, note
 Saisie au clavier ou à la voix, rappels fiables sur Samsung, données chiffrées sur le téléphone.
 
 - **Jour** : ta journée en une frise (rendez-vous, rappels, créneaux libres, repère « maintenant ») et **les 3 du jour**, en deux blocs **Pro** et **Perso** (Pro en premier en semaine, Perso le week-end ; sans contexte = Pro) : 3 priorités choisies le matin (ou suggérées : retards, priorité haute, échéance). Le reste attend dans deux tuiles. Notification « Tes 3 priorités » à 7 h 30.
-- **Flux** : tout le contenu, avec le filtre **Pro / Perso / Tout** (Grokbot → Pro, Gmail → Perso, sans contexte → Pro), plus Inbox / type / recherche / tri et gestes de balayage.
+- **Flux** : s'ouvre sur **Récent** (tout ce qui est ouvert, groupé Aujourd'hui / Hier / Cette semaine / Avant), avec le filtre **Pro / Perso / Tout** (Grokbot → Pro, Gmail → Perso, sans contexte → Pro), Inbox (tes captures seulement : Notion et Gmail n'y passent plus), types, **Archives**, recherche, tri et gestes de balayage. Rangement automatique : sans rappel ni modification depuis 30 jours → Archives (sauf tâches Notion). Bandeau **Grand ménage** pour clore ou archiver en bloc les retards de plus de 7 jours.
 - **Barre de capture** toujours en bas : tu écris ou dictes, Coffre devine le type, la date, la priorité
   et le contexte (Travail, Santé, Admin…), tu relis l'aperçu, tu envoies. Le texte d'origine est gardé.
 - **Plus tard** sur chaque carte, **pré-alerte** 1 h 30 avant un rendez-vous, report 5/15/60 min depuis la notification.

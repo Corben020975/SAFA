@@ -132,25 +132,29 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Stream<Map<InboxFilter, int>> watchCounts() {
-    const done = "'done'";
+    const open = "status IN ('todo', 'doing')";
     return customSelect(
       'SELECT '
-      'COALESCE(SUM(CASE WHEN inbox = 1 AND status <> $done THEN 1 END), 0) AS c_inbox, '
-      "COALESCE(SUM(CASE WHEN kind = 'task' AND status <> $done THEN 1 END), 0) AS c_tasks, "
-      "COALESCE(SUM(CASE WHEN kind = 'idea' AND status <> $done THEN 1 END), 0) AS c_ideas, "
-      "COALESCE(SUM(CASE WHEN kind = 'note' AND status <> $done THEN 1 END), 0) AS c_notes, "
-      'COALESCE(SUM(CASE WHEN remind_at IS NOT NULL AND status <> $done THEN 1 END), 0) AS c_rem, '
-      'COALESCE(SUM(CASE WHEN status = $done THEN 1 END), 0) AS c_done '
+      'COALESCE(SUM(CASE WHEN $open THEN 1 END), 0) AS c_recent, '
+      'COALESCE(SUM(CASE WHEN inbox = 1 AND $open THEN 1 END), 0) AS c_inbox, '
+      "COALESCE(SUM(CASE WHEN kind = 'task' AND $open THEN 1 END), 0) AS c_tasks, "
+      "COALESCE(SUM(CASE WHEN kind = 'idea' AND $open THEN 1 END), 0) AS c_ideas, "
+      "COALESCE(SUM(CASE WHEN kind = 'note' AND $open THEN 1 END), 0) AS c_notes, "
+      'COALESCE(SUM(CASE WHEN remind_at IS NOT NULL AND $open THEN 1 END), 0) AS c_rem, '
+      "COALESCE(SUM(CASE WHEN status = 'done' THEN 1 END), 0) AS c_done, "
+      "COALESCE(SUM(CASE WHEN status = 'archived' THEN 1 END), 0) AS c_arch "
       'FROM items',
       readsFrom: {items},
     ).watchSingle().map(
       (row) => {
+        InboxFilter.recent: row.read<int>('c_recent'),
         InboxFilter.inbox: row.read<int>('c_inbox'),
         InboxFilter.tasks: row.read<int>('c_tasks'),
         InboxFilter.ideas: row.read<int>('c_ideas'),
         InboxFilter.notes: row.read<int>('c_notes'),
         InboxFilter.reminders: row.read<int>('c_rem'),
         InboxFilter.done: row.read<int>('c_done'),
+        InboxFilter.archived: row.read<int>('c_arch'),
       },
     );
   }
@@ -158,7 +162,7 @@ class AppDatabase extends _$AppDatabase {
   /// Tout ce qui n'est pas fait : base de la vue « Jour ».
   Stream<List<Item>> watchOpen() =>
       (select(items)
-            ..where((t) => t.status.equalsValue(ItemStatus.done).not())
+            ..where((t) => _open(t))
             ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
           .watch();
 
@@ -171,12 +175,9 @@ class AppDatabase extends _$AppDatabase {
   /// Rappels encore à venir : source de vérité pour resynchroniser les alarmes.
   Future<List<Item>> pendingReminders() {
     final now = DateTime.now();
-    return (select(items)..where(
-          (t) =>
-              t.remindAt.isBiggerThanValue(now) &
-              t.status.equalsValue(ItemStatus.done).not(),
-        ))
-        .get();
+    return (select(
+      items,
+    )..where((t) => t.remindAt.isBiggerThanValue(now) & _open(t))).get();
   }
 
   Future<List<Item>> allItems() =>
@@ -271,8 +272,53 @@ class AppDatabase extends _$AppDatabase {
   /// Reporte le rappel à maintenant + [delay] (action « snooze » de la notification).
   Future<Item?> snooze(int id, Duration delay) async {
     final item = await getItem(id);
-    if (item == null || item.status == ItemStatus.done) return null;
+    if (item == null || !item.status.isOpen) return null;
     return saveItem(item.copyWith(remindAt: Value(DateTime.now().add(delay))));
+  }
+
+  /// Met plusieurs éléments au même statut (Grand ménage).
+  Future<void> setStatusMany(Iterable<int> ids, ItemStatus status) async {
+    await transaction(() async {
+      for (final id in ids) {
+        await setStatus(id, status);
+      }
+    });
+  }
+
+  /// Range ce qui dort : ouvert, sans rappel, pas touché depuis [after].
+  /// Renvoie le nombre d'éléments archivés.
+  Future<int> archiveStale({
+    Duration after = const Duration(days: 30),
+    DateTime? now,
+  }) async {
+    final limit = (now ?? DateTime.now()).subtract(after);
+    final stale =
+        await (select(items)..where(
+              (t) =>
+                  _open(t) &
+                  t.remindAt.isNull() &
+                  t.updatedAt.isSmallerThanValue(limit),
+            ))
+            .get();
+    // Les tâches Notion vivent dans Notion : elles se ferment de là-bas.
+    final ids = [
+      for (final i in stale)
+        if (!i.tags.contains('notion')) i.id,
+    ];
+    await setStatusMany(ids, ItemStatus.archived);
+    return ids.length;
+  }
+
+  /// Les tâches Notion et Gmail sont déjà triées : elles sortent de l'Inbox.
+  Future<void> clearImportedFromInbox() async {
+    final imported = await (select(
+      items,
+    )..where((t) => t.inbox.equals(true))).get();
+    for (final i in imported) {
+      if (i.tags.contains('notion') || i.tags.contains('gmail')) {
+        await saveItem(i.copyWith(inbox: false));
+      }
+    }
   }
 
   Future<void> deleteItem(int id) =>
@@ -333,9 +379,15 @@ class AppDatabase extends _$AppDatabase {
   // Filtres et tris
   // ---------------------------------------------------------------------------
 
+  /// Ouvert : à faire ou en cours (ni fait ni archivé).
+  static Expression<bool> _open($ItemsTable t) =>
+      t.status.isIn([ItemStatus.todo.name, ItemStatus.doing.name]);
+
   Expression<bool> _filterExpr($ItemsTable t, InboxFilter filter) {
-    final notDone = t.status.equalsValue(ItemStatus.done).not();
+    final notDone = _open(t);
     return switch (filter) {
+      InboxFilter.recent => notDone,
+      InboxFilter.archived => t.status.equalsValue(ItemStatus.archived),
       InboxFilter.inbox => t.inbox.equals(true) & notDone,
       InboxFilter.tasks => t.kind.equalsValue(ItemKind.task) & notDone,
       InboxFilter.ideas => t.kind.equalsValue(ItemKind.idea) & notDone,

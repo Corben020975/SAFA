@@ -420,6 +420,7 @@ Future<MailTriageResult> runMailTriage({
         remindAt: remind,
         preAlert: a.type == 'rdv' && a.hasTime,
         context: 'Perso',
+        inbox: false, // déjà triée par Claude
         raw: _rawOf(mail),
       );
       await notifications.schedule(item);
@@ -437,7 +438,7 @@ String _rawOf(MailDigest m) => 'Mail de ${m.from}\nObjet : ${m.subject}';
 Future<void> flagRdvOutsideAgenda(AppServices s) async {
   final rdv = (await s.db.allItems()).where(
     (i) =>
-        i.status != ItemStatus.done &&
+        i.status.isOpen &&
         i.tags.contains('gmail') &&
         i.tags.contains('rdv') &&
         !i.tags.contains('hors agenda') &&

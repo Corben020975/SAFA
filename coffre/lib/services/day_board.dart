@@ -39,7 +39,7 @@ class DayBoard {
   static const preAlertLead = Duration(minutes: 90);
 
   factory DayBoard.compute(List<Item> items, DateTime now) {
-    final open = items.where((i) => i.status != ItemStatus.done).toList();
+    final open = items.where((i) => i.status.isOpen).toList();
     final soon = <Item>[],
         today = <Item>[],
         next = <Item>[],
